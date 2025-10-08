@@ -1,9 +1,12 @@
-﻿using System;
-using Microsoft.Owin;
+using System;
 using System.Security.Claims;
 using System.Threading.Tasks;
-using System.Web;
 using Bookstore.Domain.Customers;
+using Microsoft.AspNetCore.Owin;
+using Microsoft.Owin;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
 
 namespace Bookstore.Web.Helpers
 {
@@ -12,10 +15,12 @@ namespace Bookstore.Web.Helpers
         private const string UserId = "FB6135C7-1464-4A72-B74E-4B63D343DD09";
 
         private readonly ICustomerService _customerService;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public LocalAuthenticationMiddleware(OwinMiddleware next, ICustomerService customerService) : base(next)
+        public LocalAuthenticationMiddleware(OwinMiddleware next, ICustomerService customerService, IHttpContextAccessor httpContextAccessor) : base(next)
         {
             _customerService = customerService;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public override async Task Invoke(IOwinContext context)
@@ -26,13 +31,16 @@ namespace Bookstore.Web.Helpers
 
                 await SaveCustomerDetailsAsync();
 
-                var userCookie = new HttpCookie("LocalAuthentication") { Expires = DateTime.Now.AddDays(1) };
+                var cookieOptions = new Microsoft.AspNetCore.Http.CookieOptions
+                {
+                    Expires = DateTime.Now.AddDays(1)
+                };
 
-                HttpContext.Current.Response.Cookies.Add(userCookie);
+                _httpContextAccessor.HttpContext.Response.Cookies.Append("LocalAuthentication", "true", cookieOptions);
 
                 context.Response.Redirect("/");
             }
-            else if (HttpContext.Current.Request.Cookies["LocalAuthentication"] != null)
+            else if (_httpContextAccessor.HttpContext.Request.Cookies["LocalAuthentication"] != null)
             {
                 CreateClaimsPrincipal(context);
 
@@ -61,7 +69,7 @@ namespace Bookstore.Web.Helpers
 
         private async Task SaveCustomerDetailsAsync()
         {
-            var identity = (ClaimsIdentity)HttpContext.Current.User.Identity;
+            var identity = (ClaimsIdentity)_httpContextAccessor.HttpContext.User.Identity;
 
             var dto = new CreateOrUpdateCustomerDto(
                 identity.FindFirst("nameidentifier").Value,
